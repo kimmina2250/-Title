@@ -7,7 +7,7 @@ def emit(x):
     return json.dumps(x, ensure_ascii=False, allow_nan=False)
 
 def initialize(raw):
-    global book, codes, names, L, M, V, sheets, valid
+    global book, codes, names, L, M, V, sheets, valid, ad, am, v
     wb = openpyxl.load_workbook(io.BytesIO(bytes(raw)), read_only=True, data_only=True)
     book = {s: list(wb[s].values) for s in wb.sheetnames}
     wb.close()
@@ -67,3 +67,48 @@ def simulate(payload):
     result.sort(key=lambda r:r['production'],reverse=True)
     return emit({'demand':float(f.sum()),'production':float(x.sum()),'imports':float(m.sum()),
                  'valueAdded':float(v.sum()),'multiplier':float(x.sum()/f.sum()),'rows':result})
+
+
+def supply_analysis(payload):
+    q = json.loads(payload)
+    k = codes.index(q['code'])
+    mode = q['mode']
+    if mode == 'chain':
+        amount = float(q['amount'])
+        if not np.isfinite(amount) or amount <= 0:
+            raise ValueError('0보다 큰 수요 증가액을 입력하세요.')
+        first = np.zeros(len(codes)); first[k] = 1
+        direct = ad[:, k] * amount
+        total = (L[:, k] - first) * amount
+        indirect = total - direct
+        ids = [j for j in range(len(codes)) if not q['exclude'] or j != k]
+        def ranks(values):
+            order = sorted(ids, key=lambda j: (-round(float(values[j]/amount), 12), codes[j]))
+            out = {}; prev = None
+            for pos, j in enumerate(order, 1):
+                val = round(float(values[j]/amount), 12)
+                if val != prev: rank = pos
+                out[j] = rank; prev = val
+            return out
+        dr, tr = ranks(direct), ranks(total)
+        sort = q['sort']
+        ids.sort(key=lambda j: ((tr[j] if sort == 'overall' else dr[j] if sort == 'direct' else tr[j]-dr[j]), tr[j], codes[j]))
+        return emit([[codes[j],names[j],float(direct[j]),float(indirect[j]),float(total[j]),dr[j],tr[j],dr[j]-tr[j]] for j in ids])
+    if mode not in ('buy','sell'):
+        raise ValueError('알 수 없는 분석 모드입니다.')
+    def trade(sheet):
+        r = book[sheet]
+        cols = {str(x): i for i,x in enumerate(r[4])}
+        rows = {str(x[0]): x for x in r if x}
+        if mode == 'buy': return [float(rows[c][cols[codes[k]]] or 0) for c in codes]
+        return [float(rows[codes[k]][cols[c]] or 0) for c in codes]
+    if q['unit'] == 'ratio':
+        d,m = (ad[:,k]*100,am[:,k]*100) if mode == 'buy' else (ad[k,:]*100,am[k,:]*100)
+    else:
+        d = trade('A표_국산거래표(생산자)'); m = trade('A표_수입거래표(생산자)')
+    out = [[c,n,float(d[j]),float(m[j]),float(d[j]+m[j])] for j,(c,n) in enumerate(zip(codes,names))]
+    out.sort(key=lambda row: (-row[4],row[0]))
+    actual = book['A표_총거래표(생산자)']
+    col = next(i for i,x in enumerate(actual[4]) if str(x)==codes[k])
+    added = next(row[col] for row in actual if row and str(row[0])=='9690')
+    return emit({'rows':out,'valueAdded':float(added)})
