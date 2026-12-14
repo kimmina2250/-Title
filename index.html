@@ -31,4 +31,5 @@
 <label>총액 <input id="mix-amount" type="number" min="0.000001" step="any" value="1" required></label><label>단위 <select id="mix-unit"><option value="100">억원</option><option value="1">백만원</option></select></label>
 <label>산업 B 비중 조절 <input id="mix-slider" type="range" min="0" max="100" step="0.1" value="50"></label><label>산업 B 비중 (%) <input id="mix-share" type="number" min="0" max="100" step="any" value="50" required></label><label>비교 기준의 B 비중 (%) <input id="mix-base" type="number" min="0" max="100" step="any" value="0" required></label>
 <p id="mix-preview"></p><button id="mix-go" disabled>배분 효과 비교</button></form><p id="mix-msg" role="status">먼저 기본부문을 불러오세요.</p><div id="mix-out" aria-live="polite"></div></section>
+<script src="compare-chart.js" defer></script>
 </main><footer>브라우저 계산 · GitHub Pages 배포용</footer></body></html>
